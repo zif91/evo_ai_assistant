@@ -30,35 +30,34 @@
     const documentStatus = document.getElementById('ai-document-status');
     let polling = false;
     let failedJobId = null;
-    const retryButton = document.createElement('button');
-    retryButton.type = 'button';
-    retryButton.textContent = 'Повторить AI-шаг';
-    retryButton.hidden = true;
-    retryButton.style.cssText = 'margin:0 16px 8px';
-    typingIndicator.parentNode.insertBefore(retryButton, typingIndicator);
+    const jobStatus = document.getElementById('ai-job-status');
+    const jobTitle = document.getElementById('ai-job-title');
+    const retryButton = document.getElementById('ai-job-retry');
+    const stopButton = document.getElementById('ai-job-stop');
+    const progress = document.getElementById('ai-job-progress');
+
+    function syncJobStatus() {
+        jobStatus.hidden = !progress.textContent && retryButton.hidden && stopButton.hidden && typingIndicator.style.display === 'none';
+    }
+
+    function setProgress(text) {
+        progress.textContent = text;
+        syncJobStatus();
+    }
+
     retryButton.addEventListener('click', async function () {
         if (!failedJobId || isLoading) return;
         try {
             const data = await api('/jobs/' + failedJobId + '/retry', 'POST');
             showJob(data.job); pollJob();
-        } catch (error) { progress.textContent = error.message; }
+        } catch (error) { jobTitle.textContent = 'Не удалось выполнить запрос'; setProgress(error.message); }
     });
-    const progress = document.createElement('div');
-    progress.style.cssText = 'padding:10px 16px;font-size:13px;white-space:pre-wrap';
-    progress.setAttribute('role', 'status');
-    const stopButton = document.createElement('button');
-    stopButton.type = 'button';
-    stopButton.textContent = 'Остановить задание';
-    stopButton.hidden = true;
-    stopButton.style.cssText = 'margin:0 16px 8px';
-    typingIndicator.parentNode.insertBefore(progress, typingIndicator);
-    typingIndicator.parentNode.insertBefore(stopButton, typingIndicator);
     stopButton.addEventListener('click', async function () {
         if (!activeJob) return;
         try {
             const data = await api('/jobs/' + activeJob.id + '/cancel', 'POST');
             showJob(data.job);
-        } catch (error) { progress.textContent = error.message; }
+        } catch (error) { jobTitle.textContent = 'Не удалось выполнить запрос'; setProgress(error.message); }
     });
 
     /**
@@ -78,7 +77,7 @@
                 showJob(data.job);
                 pollJob();
             } else { isLoading = false; }
-        } catch (error) { isLoading = false; progress.textContent = error.message; }
+        } catch (error) { isLoading = false; jobTitle.textContent = 'Не удалось выполнить запрос'; setProgress(error.message); }
     }
 
     async function loadHistory() {
@@ -89,7 +88,7 @@
                 messagesContainer.innerHTML = '';
                 data.data.forEach(item => addMessage(item.content, item.role, item.actions));
                 const last = data.data[data.data.length - 1];
-                if (last.retryable) { failedJobId = last.job_id; retryButton.hidden = false; }
+                if (last.retryable) { failedJobId = last.job_id; retryButton.hidden = false; jobTitle.textContent = 'Задание можно продолжить'; syncJobStatus(); }
             }
         } catch (error) {
             console.error('Failed to load chat history');
@@ -105,10 +104,14 @@
 
         // Enter to send (Shift+Enter for new line)
         inputField.addEventListener('keydown', function(e) {
-            if (e.key === 'Enter' && !e.shiftKey) {
+            if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) {
                 e.preventDefault();
                 sendMessage();
             }
+        });
+
+        window.addEventListener('resize', () => {
+            if (isLoading || document.activeElement === inputField) scrollToBottom();
         });
 
         // Auto-resize input
@@ -127,8 +130,9 @@
 
         // Suggestion clicks
         document.addEventListener('click', function(e) {
-            if (e.target.matches('.ai-suggestions-list li')) {
-                const prompt = e.target.dataset.prompt;
+            const suggestion = e.target.closest('.ai-suggestions-list [data-prompt]');
+            if (suggestion) {
+                const prompt = suggestion.dataset.prompt;
                 if (prompt) {
                     inputField.value = prompt;
                     sendMessage();
@@ -173,6 +177,9 @@
             autoResizeInput();
         }
         isLoading = true;
+        documentMessage('');
+        jobTitle.textContent = 'Отправляю задание';
+        setProgress('');
         showTyping(true);
         try {
             // Keep request_id on a network retry: enqueue cannot create a duplicate.
@@ -183,7 +190,8 @@
         } catch (error) {
             isLoading = false;
             showTyping(false);
-            progress.textContent = error.message + '\nНажмите «Отправить» для повторной проверки отправки.';
+            jobTitle.textContent = 'Проверьте отправку';
+            setProgress(error.message + '\nНажмите «Отправить» для повторной проверки отправки.');
         }
     }
 
@@ -203,20 +211,22 @@
             isLoading = false;
             stopButton.hidden = true;
             showTyping(false);
-            progress.textContent = '';
+            setProgress('');
             failedJobId = job.retryable ? job.id : null;
             retryButton.hidden = !job.retryable;
+            jobTitle.textContent = job.retryable ? 'Задание можно продолжить' : '';
+            syncJobStatus();
             return;
         }
         isLoading = true;
         showTyping(true);
         stopButton.hidden = false;
         const last = job.actions[job.actions.length - 1];
-        const label = last ? '\nПоследнее действие: ' + last.name + (last.id ? ' · #' + last.id : '') + (last.success === false ? ' · ошибка' : '') : '';
-        progress.textContent = (job.mode === 'worker' ? 'Выполняется cron-воркером' : 'Выполняется в браузере')
-            + ' · ответов модели: ' + job.iterations + ' · действий: ' + job.actions.length + label;
+        const label = last ? '\nПоследнее: ' + actionLabel(last.name) + (last.id ? ' · #' + last.id : '') + (last.success === false ? ' · ошибка' : '') : '';
+        jobTitle.textContent = job.mode === 'worker' ? 'Выполняется в фоне' : 'Выполняется в браузере';
+        setProgress('Ответов модели: ' + job.iterations + ' · действий: ' + job.actions.length + label);
         if (job.mode === 'worker' && !job.worker.available) {
-            progress.textContent += '\nВоркер давно не подавал сигнал. Проверьте cron. Задание сохранено и ждёт воркера.';
+            setProgress(progress.textContent + '\nВоркер давно не подавал сигнал. Проверьте cron. Задание сохранено и ждёт воркера.');
         }
     }
 
@@ -231,7 +241,7 @@
             if (!data.job.done && data.job.mode === 'browser') data = await api(path + '/step', 'POST');
             if (activeJob && activeJob.id === id) showJob(data.job);
         } catch (error) {
-            if (activeJob) progress.textContent = error.message + '\nВыполненные действия не запускаются повторно.';
+            if (activeJob) setProgress(error.message + '\nВыполненные действия не запускаются повторно.');
         } finally {
             polling = false;
             if (activeJob) setTimeout(pollJob, 2000);
@@ -258,6 +268,7 @@
         const chips = document.getElementById('ai-document-selected');
         if (!library || !chips) return;
         library.replaceChildren(); chips.replaceChildren();
+        document.getElementById('ai-document-count').textContent = documents.length ? String(documents.length) : '';
         for (const doc of documents) {
             const row = document.createElement('div'); row.className = 'ai-document-row';
             const label = document.createElement('label');
@@ -276,8 +287,12 @@
             });
             row.append(label,remove); library.append(row);
             if (selectedDocuments.has(doc.id)) {
-                const chip = document.createElement('button'); chip.type = 'button'; chip.textContent = doc.name + ' ×';
-                chip.title = 'Убрать из следующего запроса';
+                const chip = document.createElement('button'); chip.type = 'button';
+                const name = document.createElement('span'); name.className = 'ai-document-chip-name'; name.textContent = doc.name;
+                const removeIcon = document.createElement('span'); removeIcon.className = 'ai-document-chip-remove'; removeIcon.textContent = '×'; removeIcon.setAttribute('aria-hidden','true');
+                chip.append(name, removeIcon);
+                chip.setAttribute('aria-label', 'Убрать из запроса: ' + doc.name);
+                chip.title = doc.name + ' — убрать из следующего запроса';
                 chip.addEventListener('click',()=>{selectedDocuments.delete(doc.id);renderDocuments();}); chips.append(chip);
             }
         }
@@ -367,7 +382,7 @@
         }
 
         if (isError) {
-            contentHtml = `<span style="color: #dc2626;">${contentHtml}</span>`;
+            messageDiv.classList.add('ai-message-error');
         }
 
         messageDiv.innerHTML = `
@@ -415,6 +430,20 @@
     /**
      * Render action results
      */
+    function actionLabel(name) {
+        const labels = {
+            read_document: 'Чтение документа', search_document: 'Поиск в документе', list_documents: 'Список документов',
+            import_google_document: 'Импорт Google Docs', search_resources: 'Поиск страниц', get_resource: 'Просмотр страницы',
+            create_resource: 'Создание страницы', update_resource: 'Обновление страницы', publish_resource: 'Публикация страницы',
+            unpublish_resource: 'Снятие с публикации', update_tv: 'Обновление TV', create_tv: 'Создание TV',
+            get_resource_tv: 'Значения TV', list_tv: 'Список TV', bind_tv_to_templates: 'Привязка TV к шаблонам',
+            list_templates: 'Список шаблонов', get_template: 'Просмотр шаблона', update_template: 'Обновление шаблона',
+            create_template: 'Создание шаблона', update_blade_template: 'Обновление Blade-шаблона', analyze_seo: 'Анализ SEO',
+            optimize_seo: 'Оптимизация SEO', list_checkpoints: 'Точки восстановления', rollback_checkpoint: 'Восстановление изменений'
+        };
+        return labels[name] || name || 'Действие';
+    }
+
     function renderActions(actions) {
         let html = '';
 
@@ -425,7 +454,7 @@
             html += `
                 <div class="ai-action-result">
                     <div class="ai-action-result-header ${statusClass}">
-                        ${isSuccess ? '✓' : '✗'} ${escapeHtml(action.action || action.name || 'Action')}
+                        ${isSuccess ? '✓' : '✗'} ${escapeHtml(actionLabel(action.action || action.name))}
                     </div>
                     ${renderActionData(action)}
                 </div>
@@ -455,7 +484,7 @@
                     </div>
                     <div class="ai-resource-card-meta">
                         <span class="ai-resource-card-status ${resource.published ? 'published' : 'unpublished'}">
-                            ${resource.published ? '● Published' : '○ Unpublished'}
+                            ${resource.published ? '● Опубликовано' : '○ Черновик'}
                         </span>
                     </div>
                 </div>
@@ -500,6 +529,7 @@
      */
     function showTyping(show) {
         typingIndicator.style.display = show ? 'flex' : 'none';
+        syncJobStatus();
         if (show) scrollToBottom();
     }
 
@@ -522,7 +552,7 @@
             });
 
             if (!response.ok) throw new Error('Failed to clear history');
-            failedJobId = null; retryButton.hidden = true;
+            failedJobId = null; retryButton.hidden = true; syncJobStatus();
             // Clear UI except welcome message
             const messages = messagesContainer.querySelectorAll('.ai-message');
             messages.forEach((msg, index) => {

@@ -24,14 +24,14 @@ AI-ассистент в менеджере Evolution CMS. Управляйте 
 
 ## Готовые установочные пакеты
 
-[Скачать готовые пакеты](https://github.com/zif91/evo_ai_assistant/releases/tag/ai-assistant-1.3.0).
+[Скачать готовые пакеты](https://github.com/zif91/evo_ai_assistant/releases/tag/ai-assistant-1.3.1).
 
-Проект выпускает два независимых ZIP: **AI Assistant 1.3.0** и
+Проект выпускает два независимых ZIP: **AI Assistant 1.3.1** и
 **Resource Versions 1.0.0** ([история ресурсов](packages/resource-versions/README.md)).
 
 Сначала сохраните резервную копию файлов сайта и базы данных.
 
-**Без SSH:** Модули → Extras → установка из ZIP → `ai-assistant-1.3.0.zip`.
+**Без SSH:** Модули → Extras → установка из ZIP → `ai-assistant-1.3.1.zip`.
 Установите модуль **AI Assistant Installer**, затем откройте его в Модулях
 и нажмите «Установить / обновить пакет». Перезагрузите менеджер.
 

@@ -44,7 +44,7 @@ for ($step=0; $step<3; $step++) {
 check($goJob->status === 'completed' && count($goJob->state['actions']) === 1, 'Go tool workflow resumes in fresh worker controllers');
 check(count(Http::recorded(fn($r) => $r->url() === OpenCodeGo::BASE_URL . '/chat/completions'
     && $r->hasHeader('Authorization', 'Bearer go-fixture-key')
-    && $r->hasHeader('User-Agent', 'EvoAIAssistant/1.3.0')
+    && $r->hasHeader('User-Agent', 'EvoAIAssistant/1.3.1')
     && $r->hasHeader('x-opencode-session', str_repeat('opaque',8))
     && !$r->hasHeader('HTTP-Referer') && !isset($r['provider']))) === 2,
     'Go uses its own key, endpoint, honest user agent and stable opaque conversation ID');

@@ -292,7 +292,7 @@ class AiService
         ];
 
         if ($this->provider === 'opencode_go') {
-            $headers['User-Agent'] = 'EvoAIAssistant/1.3.0';
+            $headers['User-Agent'] = 'EvoAIAssistant/1.3.1';
             $headers['x-opencode-session'] = $this->providerSessionId;
         }
 
