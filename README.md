@@ -21,23 +21,31 @@ AI-ассистент в менеджере Evolution CMS. Управляйте 
 - API-ключ выбранного провайдера и модель с поддержкой вызова инструментов (`tools`).
 - Учётная запись администратора CMS: **роль 1**.
 
-## Установка
+## Готовые установочные пакеты
+
+[Скачать готовые пакеты](https://github.com/zif91/evo_ai_assistant/releases/tag/packages-2026.11.30).
+
+Проект выпускает два независимых ZIP: **AI Assistant 1.1.0** и
+**Resource Versions 1.0.0** ([история ресурсов](packages/resource-versions/README.md)).
 
 Сначала сохраните резервную копию файлов сайта и базы данных.
-Затем выполните из корня сайта:
+
+**Без SSH:** Модули → Extras → установка из ZIP → `ai-assistant-1.1.0.zip`.
+Установите модуль **AI Assistant Installer**, затем откройте его в Модулях
+и нажмите «Установить / обновить пакет». Перезагрузите менеджер.
+
+**Через файлы:** объедините `core/` из архива с корнем сайта и выполните:
 
 ```sh
-mkdir -p core/custom/packages
-git clone https://github.com/zif91/evo_ai_assistant.git core/custom/packages/ai-assistant
 php core/custom/packages/ai-assistant/install.php
-cd core
-composer dump-autoload
-php artisan package:discover
-php artisan cache:clear-full
 ```
 
-Установщик создаст таблицы, зарегистрирует пакет, добавит плагин и модуль настроек,
-скопирует CSS и JS. Существующие настройки сохраняются.
+Установщик создаёт таблицы, регистрирует пакет, плагин и настройки, публикует CSS/JS.
+Существующие ключи, настройки и задания сохраняются. Composer и Git для установки
+из готового архива не нужны; используются зависимости установленной Evolution.
+
+Для установки из исходников разместите их в `core/custom/packages/ai-assistant`
+и выполните ту же команду. Для сборки архивов: `python3 scripts/build-packages.py`.
 
 ## Настройка
 

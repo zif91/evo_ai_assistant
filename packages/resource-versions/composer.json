@@ -1,0 +1,9 @@
+{
+    "name": "evocms/resource-versions",
+    "description": "Resource and TV version history for Evolution CMS CE 3",
+    "type": "evocms-package",
+    "license": "MIT",
+    "require": {"php": "^8.1", "ext-json": "*"},
+    "autoload": {"psr-4": {"EvolutionCMS\\ResourceVersions\\": "src/"}},
+    "extra": {"laravel": {"providers": ["EvolutionCMS\\ResourceVersions\\ResourceVersionsServiceProvider"]}}
+}

@@ -1,0 +1,22 @@
+#!/usr/bin/env python3
+"""Verify distributable ZIPs, their hashes, descriptors and runtime payload."""
+import hashlib,json,subprocess,tempfile,zipfile
+from pathlib import Path
+root=Path(__file__).resolve().parents[1]
+subprocess.run(['python3',str(root/'scripts/build-packages.py')],check=True)
+for archive in sorted((root/'dist').glob('*.zip')):
+ with zipfile.ZipFile(archive) as z:
+  assert z.testzip() is None
+  names=z.namelist(); top=names[0].split('/')[0]
+  assert all(n.startswith(top+'/') and '..' not in Path(n).parts for n in names)
+  manifest=json.loads(z.read(top+'/install/manifest.json'))
+  for name,sha in manifest['files'].items():
+   assert hashlib.sha256(z.read(top+'/'+name)).hexdigest()==sha
+  assert len(names)==len(manifest['files'])+1
+  assert not any('/vendor/' in n or '/.git/' in n or n.endswith('.env') for n in names)
+  descriptor=z.read(top+'/install/assets/modules/'+manifest['name']+'-installer.tpl').decode()
+  assert '@category module' in descriptor and 'setup-module.php' in descriptor
+  prefix=top+'/core/custom/packages/'+manifest['name']+'/'
+  for f in ['bootstrap.php','install.php','setup-module.php','README.md','src/Installer.php' if manifest['name']=='resource-versions' else 'src/Services/Installer.php']:
+   assert prefix+f in names
+ print('PASS installable ZIP, manifest and clean payload:',archive.name)

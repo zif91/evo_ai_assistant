@@ -69,6 +69,14 @@ class Installer
                 }
             }
         }
+        $providers = defined('EVO_CORE_PATH') ? EVO_CORE_PATH . 'custom/config/app/providers' : public_path('core/custom/config/app/providers');
+        if (!is_dir($providers) && !mkdir($providers, 0755, true) && !is_dir($providers)) {
+            throw new \RuntimeException('Cannot create provider directory');
+        }
+        $loader = "<?php\nrequire_once dirname(__DIR__, 3) . '/packages/ai-assistant/bootstrap.php';\nreturn \\EvolutionCMS\\AiAssistant\\AiAssistantServiceProvider::class;\n";
+        if (file_put_contents($providers . '/AiAssistantServiceProvider.php', $loader, LOCK_EX) === false) {
+            throw new \RuntimeException('Cannot register AI Assistant provider');
+        }
         evo()->clearCache('full');
     }
 }

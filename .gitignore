@@ -4,3 +4,8 @@
 *.log
 vendor/
 .env
+
+dist/
+.local-tests/
+
+.playwright-mcp/

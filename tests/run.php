@@ -27,6 +27,7 @@ $testRoot = sys_get_temp_dir() . '/evo-ai-tests-' . getmypid();
 mkdir($testRoot . '/views', 0755, true);
 mkdir($testRoot . '/storage', 0755, true);
 define('MODX_BASE_PATH', $testRoot . '/');
+define('EVO_CORE_PATH', $testRoot . '/core/');
 define('MODX_SITE_URL', 'https://example.test/subdir/');
 define('IN_MANAGER_MODE', true);
 function public_path($path = '') { return MODX_BASE_PATH . $path; }
@@ -37,20 +38,21 @@ function app($key = null) { return $key === null ? Container::getInstance() : Co
 function config($key = null, $default = null) { return app('config')->get($key, $default); }
 function evo() { return $GLOBALS['evoFixture']; }
 function evolutionCMS() { return evo(); }
-function response($content = null) {
-    if ($content !== null) return new Illuminate\Http\Response($content);
+function response($content = null, $status = 200) {
+    if ($content !== null) return new Illuminate\Http\Response($content, $status);
     return new class { public function json($data, $status = 200) { return new Illuminate\Http\JsonResponse($data, $status); } };
 }
 $GLOBALS['evoFixture'] = new class {
     public int $clears = 0;
     public array $settings = [];
+    public array $denied = [];
     private string $context = 'web';
     public function getContext() { return $this->context; }
     public function setContext($context) { $this->context = $context; }
     public function getLoginUserID($context = '') { return ($context ?: $this->context) === 'mgr' ? 1 : 0; }
     public function getConfig($key, $default = null) { return $this->settings[$key] ?? $default; }
     public function clearCache($type) { $this->clears++; }
-    public function hasPermission($permission, $context = '') { return $context === 'mgr'; }
+    public function hasPermission($permission, $context = '') { return $context === 'mgr' && !in_array($permission, $this->denied, true); }
     public function normalizeFormat() { return 'Y-m-d H:i:s'; }
 };
 $app = new Container();
@@ -303,6 +305,7 @@ try { $jobs->retry($interrupted); } catch (RuntimeException $e) { $refused = tru
 check($refused, 'uncertain CMS mutation cannot use AI retry');
 check(!$jobs::workerStatus(99)['available'], 'one administrator heartbeat cannot route other users to an absent worker');
 
+require __DIR__ . '/resource_versions.php';
 echo "OK: $checks checks, PHP " . PHP_VERSION . "\n";
 // Remove only the isolated test directory.
 $app['files']->deleteDirectory($testRoot);
