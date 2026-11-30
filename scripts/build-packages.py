@@ -5,7 +5,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 SPECS = [
-    ('ai-assistant', '1.2.0', ROOT, 'AI Assistant', r'EvolutionCMS\AiAssistant\Services\Installer',
+    ('ai-assistant', '1.3.0', ROOT, 'AI Assistant', r'EvolutionCMS\AiAssistant\Services\Installer',
      ['LICENSE','bootstrap.php','install.php','worker.php','composer.json','README.md','CHANGELOG.md','src','assets','config','lang','migrations','public','views','docs']),
     ('resource-versions', '1.0.0', ROOT/'packages/resource-versions', 'Resource Versions', r'EvolutionCMS\ResourceVersions\Installer',
      ['LICENSE','bootstrap.php','install.php','composer.json','README.md','src','assets','views']),

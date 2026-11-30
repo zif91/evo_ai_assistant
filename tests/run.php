@@ -310,6 +310,7 @@ try { $jobs->retry($interrupted); } catch (RuntimeException $e) { $refused = tru
 check($refused, 'uncertain CMS mutation cannot use AI retry');
 check(!$jobs::workerStatus(99)['available'], 'one administrator heartbeat cannot route other users to an absent worker');
 
+require __DIR__ . '/opencode_go.php';
 require __DIR__ . '/resource_versions.php';
 require __DIR__ . '/documents.php';
 echo "OK: $checks checks, PHP " . PHP_VERSION . "\n";

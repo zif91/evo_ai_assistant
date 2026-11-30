@@ -32,6 +32,7 @@ class Installer
         foreach ([
             'ai_assistant_provider' => 'openai',
             'ai_assistant_api_key' => '',
+            'ai_assistant_opencode_go_api_key' => '',
             'ai_assistant_api_url' => 'https://openrouter.ai/api/v1',
             'ai_assistant_model' => 'openai/gpt-5.4-mini',
         ] as $name => $value) {

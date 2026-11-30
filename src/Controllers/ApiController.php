@@ -90,6 +90,8 @@ class ApiController extends Controller
         if ($documents) $context['documents'] = $documents;
         $history = $jobs->history($user);
         $this->aiService->setHistory($history ?: ($_SESSION['ai_assistant_history'] ?? []));
+        $_SESSION['ai_assistant_provider_session'] ??= bin2hex(random_bytes(24));
+        $this->aiService->setProviderSessionId($_SESSION['ai_assistant_provider_session']);
         $state = $this->aiService->beginJob($message, $context);
         $state['document_ids'] = array_column($documents,'id');
         try { $job = $jobs->enqueue($user, session_id(), $requestId, $message, $state); }
@@ -134,6 +136,7 @@ class ApiController extends Controller
     public function processJob(Job $job): Job
     {
         $this->initServices();
+        $this->aiService->setProviderSessionId($job->state['provider_session_id'] ?? hash('sha256', 'evo-ai:' . $job->id));
         $this->checkpointService->setJobSession($job->session_id);
         $this->jobDocumentIds = $job->state['document_ids'] ?? [];
         return (new JobService())->advance($job, $this->aiService,
@@ -905,7 +908,7 @@ class ApiController extends Controller
             return response()->json(['success' => false, 'error' => 'Stop or finish the active job first'], 409);
         }
         Job::where('user_id', (int) $_SESSION['mgrInternalKey'])->update(['hidden' => true]);
-        unset($_SESSION['ai_assistant_history']);
+        unset($_SESSION['ai_assistant_history'], $_SESSION['ai_assistant_provider_session']);
 
         return response()->json([
             'success' => true,

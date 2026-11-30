@@ -21,7 +21,7 @@ class PanelController extends Controller
             'documentsEnabled' => \EvolutionCMS\AiAssistant\Support\ActionPolicy::allowed('list_documents', config('ai-assistant.actions', [])),
             'apiUrl' => $baseUrl . '/ai-assistant/api',
             'assetUrl' => $baseUrl . '/assets/ai-assistant',
-            'isConfigured' => (bool) evo()->getConfig('ai_assistant_api_key', ''),
+            'isConfigured' => (bool) evo()->getConfig(evo()->getConfig('ai_assistant_provider') === 'opencode_go' ? 'ai_assistant_opencode_go_api_key' : 'ai_assistant_api_key', ''),
             'csrfToken' => ManagerSecurity::token(),
         ];
         return response(view('ai-assistant::panel', compact('config', 'translations'))->render())

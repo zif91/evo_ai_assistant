@@ -11,11 +11,13 @@ class AiService
     protected array $config;
     protected string $provider;
     protected array $conversationHistory = [];
+    protected string $providerSessionId;
 
     public function __construct(array $config)
     {
         $this->config = $config;
         $this->provider = $config['provider'] ?? 'openai';
+        $this->providerSessionId = bin2hex(random_bytes(24));
     }
 
     /**
@@ -34,6 +36,14 @@ class AiService
     }
 
     protected $toolExecutor = null;
+
+    public function setProviderSessionId(string $id): void
+    {
+        if (!preg_match('/^[a-zA-Z0-9_-]{16,128}$/D', $id)) {
+            throw new \InvalidArgumentException('Invalid provider conversation ID');
+        }
+        $this->providerSessionId = $id;
+    }
 
     public function setToolExecutor(callable $executor): void
     {
@@ -68,7 +78,7 @@ class AiService
             $messages[] = ['role' => $item['role'], 'content' => $content];
         }
         $messages[] = ['role' => 'user', 'content' => $message];
-        return ['messages' => $messages, 'iterations' => 0, 'actions' => [], 'content' => '', 'pending' => [], 'cursor' => 0];
+        return ['provider_session_id' => $this->providerSessionId, 'messages' => $messages, 'iterations' => 0, 'actions' => [], 'content' => '', 'pending' => [], 'cursor' => 0];
     }
 
     /** One provider request, without executing any CMS mutations. */
@@ -78,7 +88,7 @@ class AiService
             throw new \RuntimeException('AI Assistant is not configured');
         }
         $response = match ($this->provider) {
-            'openai' => $this->callOpenAI($messages),
+            'openai', 'opencode_go' => $this->callOpenAI($messages),
             'anthropic' => $this->callAnthropic($messages),
             default => throw new \RuntimeException('Unsupported AI provider'),
         };
@@ -141,7 +151,7 @@ class AiService
                 $this->debugLog("ITERATION $i - Calling API", ['messages_count' => count($messages)]);
 
                 $response = match ($this->provider) {
-                    'openai' => $this->callOpenAI($messages),
+                    'openai', 'opencode_go' => $this->callOpenAI($messages),
                     'anthropic' => $this->callAnthropic($messages),
                     default => throw new \Exception("Unsupported AI provider: {$this->provider}"),
                 };
@@ -272,14 +282,19 @@ class AiService
 
     protected function callOpenAI(array $messages): array
     {
-        $providerConfig = $this->config['providers']['openai'];
-        $endpoint = $providerConfig['endpoint'];
+        $providerConfig = $this->config['providers'][$this->provider];
+        $endpoint = $this->provider === 'opencode_go' ? OpenCodeGo::BASE_URL . '/chat/completions' : $providerConfig['endpoint'];
 
         // Headers for OpenAI-compatible APIs
         $headers = [
             'Authorization' => 'Bearer ' . $providerConfig['api_key'],
             'Content-Type' => 'application/json',
         ];
+
+        if ($this->provider === 'opencode_go') {
+            $headers['User-Agent'] = 'EvoAIAssistant/1.3.0';
+            $headers['x-opencode-session'] = $this->providerSessionId;
+        }
 
         // Add OpenRouter-specific headers if using OpenRouter
         if (parse_url($endpoint, PHP_URL_HOST) === 'openrouter.ai') {

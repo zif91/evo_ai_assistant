@@ -33,6 +33,12 @@ return [
     'provider' => evo_setting('ai_assistant_provider', 'openai'),
 
     'providers' => [
+        'opencode_go' => [
+            'api_key' => evo_setting('ai_assistant_opencode_go_api_key', ''),
+            'model' => evo_setting('ai_assistant_model', ''),
+            'max_tokens' => 16384,
+            'endpoint' => 'https://opencode.ai/inference/go/openai/v1/chat/completions',
+        ],
         'openai' => [
             'api_key' => evo_setting('ai_assistant_api_key', ''),
             'model' => evo_setting('ai_assistant_model', 'openai/gpt-5.4-mini'),

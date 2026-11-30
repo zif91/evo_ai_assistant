@@ -6,6 +6,13 @@ use Illuminate\Support\Facades\Http;
 
 class ModelCatalog
 {
+    protected string $provider;
+
+    public function __construct(string $provider = 'openai')
+    {
+        $this->provider = $provider;
+    }
+
     public static function normalize(array $models): array
     {
         $result = [];
@@ -29,17 +36,18 @@ class ModelCatalog
 
     public function get(bool $refresh = false): array
     {
-        $path = storage_path('cache/ai-assistant-models.json');
+        $go = $this->provider === 'opencode_go';
+        $path = storage_path($go ? 'cache/ai-assistant-go-models.json' : 'cache/ai-assistant-models.json');
         $cached = is_file($path) ? json_decode(file_get_contents($path), true) : null;
         if (!$refresh && !empty($cached['models']) && ($cached['fetched_at'] ?? 0) > time() - 86400) {
             return $cached + ['stale' => false];
         }
         try {
-            $response = Http::timeout(20)->get('https://openrouter.ai/api/v1/models');
+            $response = Http::timeout(20)->get($go ? OpenCodeGo::MODELS_URL : 'https://openrouter.ai/api/v1/models');
             if (!$response->successful()) {
                 throw new \RuntimeException('Model catalog unavailable');
             }
-            $models = self::normalize($response->json('data') ?? []);
+            $models = $go ? OpenCodeGo::normalizeModels($response->json('data') ?? []) : self::normalize($response->json('data') ?? []);
             if (!$models) {
                 throw new \RuntimeException('Empty model catalog');
             }
@@ -50,7 +58,7 @@ class ModelCatalog
             file_put_contents($path, json_encode($data, JSON_UNESCAPED_UNICODE), LOCK_EX);
             return $data + ['stale' => false];
         } catch (\Throwable $e) {
-            $fallback = $cached ?: json_decode(file_get_contents(__DIR__ . '/../../config/models.json'), true);
+            $fallback = $cached ?: json_decode(file_get_contents(__DIR__ . '/../../config/' . ($go ? 'opencode-go-models.json' : 'models.json')), true);
             return $fallback + ['stale' => true];
         }
     }
