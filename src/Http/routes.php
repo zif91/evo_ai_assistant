@@ -24,6 +24,11 @@ Route::prefix('ai-assistant')->middleware([AiAssistantAuth::class])->group(funct
     // API routes
     Route::prefix('api')->group(function () {
 
+        Route::get('/documents', [ApiController::class, 'listDocuments']);
+        Route::post('/documents', [ApiController::class, 'uploadDocument']);
+        Route::post('/documents/import', [ApiController::class, 'importDocument']);
+        Route::delete('/documents/{id}', [ApiController::class, 'deleteDocument']);
+
         // Chat endpoint
         Route::post('/chat', [ApiController::class, 'chat'])->name('ai-assistant.api.chat');
 

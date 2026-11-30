@@ -49,13 +49,6 @@ $resources->updateTv($observed->id,'price','9');
 History::$formSaving = false;
 $history->capture($observed->id,'saved');
 check(DB::table('resource_versions')->where('resource_id',$observed->id)->count() === 4, 'manager form groups field and TV changes into one new snapshot');
-// Actual upstream user tables, including current-name migrations.
-(require $source.'/install/stubs/migrations/2018_06_29_182342_create_manager_users_table.php')->up();
-(require $source.'/install/stubs/migrations/2018_06_29_182342_create_user_attributes_table.php')->up();
-// Core 3.1.31 starts with manager_users; runtime User model uses the later users table.
-if (!DB::schema()->hasTable('users')) DB::schema()->rename('manager_users','users');
-DB::table('users')->insert(['id'=>1,'username'=>'fixture-admin','password'=>'fixture']);
-DB::table('user_attributes')->insert(['internalKey'=>1,'role'=>1]);
 $auth = new Auth();
 $r = Illuminate\Http\Request::create('/resource-versions/1/restore','POST');
 check($auth->handle($r,fn()=>response('ok'))->getStatusCode() === 403, 'version restoration rejects missing CSRF');

@@ -88,6 +88,11 @@ foreach (['system_settings', 'site_plugins', 'site_modules', 'system_eventnames'
     $migration->up();
 }
 (require $source . '/install/stubs/migrations/2020_09_12_110820_create_site_content_closure.php')->up();
+(require $source.'/install/stubs/migrations/2018_06_29_182342_create_manager_users_table.php')->up();
+(require $source.'/install/stubs/migrations/2018_06_29_182342_create_user_attributes_table.php')->up();
+if (!Capsule::schema()->hasTable('users')) Capsule::schema()->rename('manager_users','users');
+Capsule::table('users')->insert(['id'=>1,'username'=>'fixture-admin','password'=>'fixture']);
+Capsule::table('user_attributes')->insert(['internalKey'=>1,'role'=>1]);
 Capsule::table('system_eventnames')->insert(['name' => 'OnManagerMainFrameHeaderHTMLBlock']);
 (new Installer())->install();
 Capsule::table('system_settings')->where('setting_name', 'ai_assistant_api_key')->update(['setting_value' => 'secret-fixture']);
@@ -306,6 +311,7 @@ check($refused, 'uncertain CMS mutation cannot use AI retry');
 check(!$jobs::workerStatus(99)['available'], 'one administrator heartbeat cannot route other users to an absent worker');
 
 require __DIR__ . '/resource_versions.php';
+require __DIR__ . '/documents.php';
 echo "OK: $checks checks, PHP " . PHP_VERSION . "\n";
 // Remove only the isolated test directory.
 $app['files']->deleteDirectory($testRoot);

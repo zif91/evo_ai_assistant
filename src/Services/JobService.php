@@ -52,6 +52,7 @@ class JobService
             // One active conversation per manager user, including other tabs.
             $active = $this->active($user);
             if ($active) return $active;
+            (new DocumentService())->attached($user, $state['document_ids'] ?? []);
             return Job::create(['id' => bin2hex(random_bytes(24)), 'request_id' => $request,
                 'user_id' => $user, 'session_id' => $session, 'prompt' => $prompt,
                 'mode' => self::workerStatus($user)['available'] ? 'worker' : 'browser',
@@ -82,6 +83,7 @@ class JobService
         $state = $job->state;
         return ['id' => $job->id, 'status' => $job->status, 'mode' => $job->mode,
             'done' => $job->terminal(), 'success' => $job->status === 'completed',
+            'document_ids' => $state['document_ids'] ?? [],
             'prompt' => $job->prompt, 'message' => $state['content'] ?? '', 'error' => $job->error,
             'retryable' => $job->status === 'failed' && !empty($state['retryable']),
             'iterations' => $state['iterations'] ?? 0, 'actions' => $state['actions'] ?? [],
@@ -142,6 +144,9 @@ class JobService
                 $job->status = 'applying';
                 $job->save();
                 $result = $executor($action['name'], $action['arguments']);
+                if ($action['name'] === 'import_google_document' && !empty($result['success']) && !empty($result['document_id'])) {
+                    $state['document_ids'] = array_values(array_unique(array_merge($state['document_ids'] ?? [], [$result['document_id']])));
+                }
                 $state['actions'][] = array_merge(['name' => $action['name']], $result);
                 $state['messages'][] = ['role' => 'tool', 'tool_call_id' => $action['id'],
                     'content' => json_encode($result, JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR)];

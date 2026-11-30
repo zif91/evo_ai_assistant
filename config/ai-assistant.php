@@ -27,7 +27,7 @@ return [
     |
     */
     'debug' => false,
-    'max_iterations' => 30,
+    'max_iterations' => 50,
     'request_time_limit' => 300, // Best-effort PHP budget for a browser step; host limits still apply.
     'provider_timeout' => PHP_SAPI === 'cli' ? 300 : 120, // One AI response, not the whole job.
     'provider' => evo_setting('ai_assistant_provider', 'openai'),
@@ -121,6 +121,7 @@ PROMPT,
     |
     */
     'actions' => [
+        'documents' => true,
         'search_resources' => true,
         'edit_resources' => true,
         'create_resources' => true,

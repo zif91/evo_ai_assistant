@@ -578,3 +578,13 @@ body {
 .ai-checkpoints-list::-webkit-scrollbar-thumb:hover {
     background: var(--ai-text-secondary);
 }
+
+/* Source documents remain local until the user submits an AI task. */
+.ai-documents{padding:10px 16px;border-top:1px solid #e5e7eb;max-height:260px;overflow:auto;font-size:12px}
+.ai-document-toolbar,.ai-google-import,.ai-document-selected{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.ai-documents button{padding:5px 9px;border:1px solid #cbd5e1;background:#fff;color:#334155;border-radius:6px;cursor:pointer;font-size:12px}
+.ai-documents summary{cursor:pointer;padding:5px 0}.ai-documents small{display:block;color:#64748b;line-height:1.4;margin-top:6px}
+.ai-google-import input{max-width:100%;width:250px;padding:6px;border:1px solid #cbd5e1;border-radius:5px}
+.ai-document-row{display:flex;gap:6px;align-items:center;margin:5px 0}.ai-document-row label{flex:1;overflow-wrap:anywhere}
+.ai-document-selected button{margin-top:5px;background:#eef2ff;border-color:#c7d2fe;overflow-wrap:anywhere;max-width:100%}
+#ai-document-status{color:#475569;margin:4px 0;white-space:pre-wrap}

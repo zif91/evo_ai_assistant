@@ -7,6 +7,7 @@ final class ActionPolicy
     public static function allowed(string $action, array $settings): bool
     {
         $group = match ($action) {
+            'list_documents', 'read_document', 'search_document', 'import_google_document' => 'documents',
             'search_resources', 'get_resource', 'get_resource_tv' => 'search_resources',
             'create_resource' => 'create_resources',
             'update_resource', 'update_tv' => 'edit_resources',

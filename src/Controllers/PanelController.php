@@ -15,7 +15,10 @@ class PanelController extends Controller
         $language = str_starts_with($language, 'ru') || $language === 'russian' ? 'ru' : 'en';
         $translations = require __DIR__ . '/../../lang/' . $language . '/messages.php';
         $translations = $translations['panel'];
+        $assetVersion = substr(hash_file('sha256', __DIR__ . '/../../public/js/panel.js'),0,12) . substr(hash_file('sha256', __DIR__ . '/../../public/css/panel.css'),0,12);
         $config = [
+            'assetVersion' => $assetVersion,
+            'documentsEnabled' => \EvolutionCMS\AiAssistant\Support\ActionPolicy::allowed('list_documents', config('ai-assistant.actions', [])),
             'apiUrl' => $baseUrl . '/ai-assistant/api',
             'assetUrl' => $baseUrl . '/assets/ai-assistant',
             'isConfigured' => (bool) evo()->getConfig('ai_assistant_api_key', ''),

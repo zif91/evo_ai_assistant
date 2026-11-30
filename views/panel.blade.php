@@ -4,7 +4,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>{{ $translations['title'] }}</title>
-    <link rel="stylesheet" href="{{ $config['assetUrl'] . '/css/panel.css' }}">
+    <link rel="stylesheet" href="{{ $config['assetUrl'] . '/css/panel.css?v=' . $config['assetVersion'] }}">
 </head>
 <body>
     <div id="ai-assistant-panel" class="ai-panel" data-config='@json($config)'>
@@ -96,6 +96,21 @@
             </div>
         </div>
 
+        <div class="ai-documents" id="ai-documents" @if(!$config['documentsEnabled']) hidden @endif>
+            <div class="ai-document-toolbar">
+                <button type="button" id="ai-attach">Прикрепить файлы</button>
+                <input type="file" id="ai-file-input" accept=".docx,.txt,.md,.csv,.json,.html,.htm" multiple hidden>
+                <details><summary>Google Docs</summary><div class="ai-google-import">
+                    <input id="ai-google-url" type="url" aria-label="Ссылка Google Docs" placeholder="https://docs.google.com/document/d/…">
+                    <button type="button" id="ai-import-google">Добавить</button>
+                </div></details>
+            </div>
+            <div id="ai-document-selected" class="ai-document-selected" aria-live="polite"></div>
+            <details><summary>Мои документы</summary><div id="ai-document-library"></div></details>
+            <div id="ai-document-status" role="status"></div>
+            <small>DOCX, TXT, MD, CSV, JSON, HTML · до 5 МБ · до 8 документов в запросе. При отправке выбранный AI-провайдер сможет читать прикреплённые документы.</small>
+        </div>
+
         <!-- Input Area -->
         <div class="ai-input-area">
             <div class="ai-input-wrapper">
@@ -124,6 +139,6 @@
         window.AiAssistantConfig = @json($config);
         window.AiAssistantTranslations = @json($translations);
     </script>
-    <script src="{{ $config['assetUrl'] . '/js/panel.js' }}"></script>
+    <script src="{{ $config['assetUrl'] . '/js/panel.js?v=' . $config['assetVersion'] }}"></script>
 </body>
 </html>

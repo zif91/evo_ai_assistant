@@ -18,6 +18,7 @@ class AiAssistantAuth
         }
         $method = $request->route() ? $request->route()->getActionMethod() : null;
         $action = match ($method) {
+            'listDocuments', 'uploadDocument', 'importDocument', 'deleteDocument' => 'list_documents',
             'searchResources', 'getResourceTree', 'getResource', 'getResourceTv' => 'get_resource',
             'updateResource', 'updateResourceTv' => 'update_resource',
             'publishResource' => 'publish_resource', 'unpublishResource' => 'unpublish_resource',

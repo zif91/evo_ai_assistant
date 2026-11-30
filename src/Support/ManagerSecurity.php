@@ -8,9 +8,13 @@ final class ManagerSecurity
     {
         // Templates and Blade files can execute PHP. Restrict the assistant to
         // administrators rather than bypassing resource-group ACLs for editors.
-        return !empty($_SESSION['mgrValidated'])
-            && !empty($_SESSION['mgrInternalKey'])
-            && (int) ($_SESSION['mgrRole'] ?? 0) === 1;
+        if (empty($_SESSION['mgrValidated']) || empty($_SESSION['mgrInternalKey']) || (int) ($_SESSION['mgrRole'] ?? 0) !== 1) return false;
+        $id = (int) $_SESSION['mgrInternalKey'];
+        $user = \Illuminate\Support\Facades\DB::table('user_attributes')->where('internalKey', $id)->first();
+        return $user && (int) $user->role === 1 && empty($user->blocked)
+            && (int) ($user->blockeduntil ?? 0) <= time()
+            && (!(int) ($user->blockedafter ?? 0) || (int) $user->blockedafter > time())
+            && \Illuminate\Support\Facades\DB::table('users')->where('id', $id)->exists();
     }
 
     public static function token(): string

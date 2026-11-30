@@ -22,6 +22,12 @@
     let isLoading = false;
     let activeJob = null;
     let pendingSubmission = null;
+    let documents = [];
+    const selectedDocuments = new Set();
+    const knownJobDocuments = new Set();
+    let uploadingDocument = false;
+    let loadingDocuments = false;
+    const documentStatus = document.getElementById('ai-document-status');
     let polling = false;
     let failedJobId = null;
     const retryButton = document.createElement('button');
@@ -62,6 +68,8 @@
         isLoading = true;
         setupEventListeners();
         autoResizeInput();
+        setupDocuments();
+        await loadDocuments();
         await loadHistory();
         try {
             const data = await api('/jobs/active');
@@ -155,11 +163,12 @@
 
     async function sendMessage() {
         const message = inputField.value.trim();
-        if ((!message && !pendingSubmission) || isLoading || !config.isConfigured) return;
+        if ((!message && !pendingSubmission) || isLoading || uploadingDocument || !config.isConfigured) return;
         if (!pendingSubmission) {
-            pendingSubmission = {message, context: getPageContext(),
+            pendingSubmission = {message, context: getPageContext(), document_ids: Array.from(selectedDocuments),
                 request_id: Array.from(crypto.getRandomValues(new Uint8Array(24)), n => n.toString(16).padStart(2, '0')).join('')};
-            addMessage(message, 'user');
+            const names = documents.filter(d=>selectedDocuments.has(d.id)).map(d=>d.name);
+            addMessage(message + (names.length ? '\n\nДокументы: ' + names.join(', ') : ''), 'user');
             inputField.value = '';
             autoResizeInput();
         }
@@ -179,7 +188,14 @@
     }
 
     function showJob(job) {
+        if (!activeJob || activeJob.id !== job.id) knownJobDocuments.clear();
         activeJob = job;
+        let documentsChanged = false;
+        (job.document_ids || []).forEach(id=>{
+            if (!knownJobDocuments.has(id)) { selectedDocuments.add(id); knownJobDocuments.add(id); documentsChanged = true; }
+        });
+        if ((job.document_ids || []).some(id=>!documents.some(d=>d.id===id))) loadDocuments();
+        if (documentsChanged) renderDocuments();
         retryButton.hidden = true;
         if (job.done) {
             addMessage(job.error || job.message || 'Готово', 'assistant', job.actions, !job.success);
@@ -220,6 +236,91 @@
             polling = false;
             if (activeJob) setTimeout(pollJob, 2000);
         }
+    }
+
+    function documentMessage(text) {
+        if (documentStatus) documentStatus.textContent = text;
+    }
+
+    async function loadDocuments() {
+        if (!config.documentsEnabled || loadingDocuments) return;
+        loadingDocuments = true;
+        try {
+            const data = await api('/documents'); documents = data.documents;
+            for (const id of selectedDocuments) if (!documents.some(d=>d.id===id)) selectedDocuments.delete(id);
+            renderDocuments();
+        } catch (error) { documentMessage(error.message); }
+        finally { loadingDocuments = false; }
+    }
+
+    function renderDocuments() {
+        const library = document.getElementById('ai-document-library');
+        const chips = document.getElementById('ai-document-selected');
+        if (!library || !chips) return;
+        library.replaceChildren(); chips.replaceChildren();
+        for (const doc of documents) {
+            const row = document.createElement('div'); row.className = 'ai-document-row';
+            const label = document.createElement('label');
+            const checkbox = document.createElement('input'); checkbox.type = 'checkbox';
+            checkbox.checked = selectedDocuments.has(doc.id);
+            checkbox.addEventListener('change', () => {
+                if (checkbox.checked && selectedDocuments.size >= 8) { checkbox.checked = false; documentMessage('Можно прикрепить до 8 документов.'); return; }
+                if (checkbox.checked) selectedDocuments.add(doc.id); else selectedDocuments.delete(doc.id);
+                renderDocuments();
+            });
+            label.append(checkbox, document.createTextNode(' ' + doc.name + ' · ' + doc.characters + ' симв.'));
+            const remove = document.createElement('button'); remove.type = 'button'; remove.textContent = 'Удалить';
+            remove.addEventListener('click', async () => {
+                try { await api('/documents/' + doc.id, 'DELETE'); selectedDocuments.delete(doc.id); await loadDocuments(); }
+                catch (error) { documentMessage(error.message); }
+            });
+            row.append(label,remove); library.append(row);
+            if (selectedDocuments.has(doc.id)) {
+                const chip = document.createElement('button'); chip.type = 'button'; chip.textContent = doc.name + ' ×';
+                chip.title = 'Убрать из следующего запроса';
+                chip.addEventListener('click',()=>{selectedDocuments.delete(doc.id);renderDocuments();}); chips.append(chip);
+            }
+        }
+        if (!documents.length) library.textContent = 'Загрузите файл или добавьте Google Docs.';
+    }
+
+    function setupDocuments() {
+        if (!config.documentsEnabled) return;
+        const fileInput = document.getElementById('ai-file-input');
+        document.getElementById('ai-attach').addEventListener('click',()=>fileInput.click());
+        fileInput.addEventListener('change',async()=>{
+            if (uploadingDocument) return;
+            uploadingDocument = true;
+            try {
+                for (const file of fileInput.files) {
+                    if (selectedDocuments.size>=8) throw new Error('Можно прикрепить до 8 документов.');
+                    if (file.size>5*1024*1024) throw new Error('Максимальный размер файла — 5 МБ.');
+                    documentMessage('Читаю ' + file.name + '…');
+                    const body = new FormData(); body.append('file',file);
+                    const response = await fetch(config.apiUrl + '/documents', {method:'POST',credentials:'same-origin',
+                        headers:{'Accept':'application/json','X-AI-CSRF-Token':config.csrfToken},body});
+                    let data;
+                    try { data = await response.json(); }
+                    catch (error) { throw new Error('Файл не принят сервером. Проверьте ограничения размера загрузки на хостинге.'); }
+                    if (!response.ok || !data.success) throw new Error(data.error || translations.error);
+                    selectedDocuments.add(data.document.id); await loadDocuments();
+                }
+                documentMessage('Документы готовы. Опишите, что с ними сделать.');
+            } catch (error) { documentMessage(error.message); }
+            finally { uploadingDocument = false; fileInput.value = ''; }
+        });
+        document.getElementById('ai-import-google').addEventListener('click',async()=>{
+            if (uploadingDocument) return;
+            if (selectedDocuments.size>=8) { documentMessage('Можно прикрепить до 8 документов.'); return; }
+            const input = document.getElementById('ai-google-url');
+            uploadingDocument = true; documentMessage('Импортирую Google Docs…');
+            try {
+                const data = await api('/documents/import','POST',{url:input.value.trim()});
+                selectedDocuments.add(data.document.id); input.value=''; await loadDocuments();
+                documentMessage('Документ готов. Опишите, что с ним сделать.');
+            } catch (error) { documentMessage(error.message); }
+            finally { uploadingDocument = false; }
+        });
     }
 
     /**

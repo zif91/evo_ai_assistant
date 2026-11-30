@@ -6,6 +6,9 @@ use EvolutionCMS\AiAssistant\Models\Checkpoint;
 use EvolutionCMS\AiAssistant\Models\Job;
 use EvolutionCMS\AiAssistant\Services\JobService;
 use EvolutionCMS\AiAssistant\Services\AiService;
+use EvolutionCMS\AiAssistant\Services\DocumentService;
+use EvolutionCMS\AiAssistant\Services\DocumentExtractor;
+use EvolutionCMS\AiAssistant\Services\GoogleDocumentImporter;
 use EvolutionCMS\AiAssistant\Services\CheckpointService;
 use EvolutionCMS\AiAssistant\Services\ResourceService;
 use EvolutionCMS\AiAssistant\Services\SeoService;
@@ -18,6 +21,7 @@ use Illuminate\Routing\Controller;
 class ApiController extends Controller
 {
     protected $aiService = null;
+    protected array $jobDocumentIds = [];
     protected $resourceService = null;
     protected $tvService = null;
     protected $templateService = null;
@@ -64,18 +68,32 @@ class ApiController extends Controller
         $message = $request->input('message', '');
         $context = $request->input('context', []);
         $requestId = $request->input('request_id', '');
+        $documentIds = $request->input('document_ids', []);
         if (!is_string($message) || !trim($message) || strlen($message) > 32000 || !is_array($context)
-            || !is_string($requestId) || !preg_match('/^[a-zA-Z0-9_-]{16,64}$/D', $requestId)) {
+            || !is_array($documentIds) || !is_string($requestId) || !preg_match('/^[a-zA-Z0-9_-]{16,64}$/D', $requestId)) {
             return response()->json(['success' => false, 'error' => 'Invalid message, context or request ID.'], 422);
+        }
+        if ($documentIds && !\EvolutionCMS\AiAssistant\Support\ActionPolicy::allowed('list_documents', config('ai-assistant.actions', []))) {
+            return response()->json(['success'=>false,'error'=>'Documents are disabled by configuration'],403);
         }
         if (!$this->aiService->isConfigured()) {
             return response()->json(['success' => false, 'error' => 'AI Assistant is not configured'], 422);
         }
         $jobs = new JobService();
         $user = (int) $_SESSION['mgrInternalKey'];
+        try {
+            $documents = (new DocumentService())->attached($user, $documentIds);
+        } catch (\RuntimeException $e) {
+            return response()->json(['success'=>false,'error'=>$e->getMessage()],422);
+        }
+        unset($context['documents']);
+        if ($documents) $context['documents'] = $documents;
         $history = $jobs->history($user);
         $this->aiService->setHistory($history ?: ($_SESSION['ai_assistant_history'] ?? []));
-        $job = $jobs->enqueue($user, session_id(), $requestId, $message, $this->aiService->beginJob($message, $context));
+        $state = $this->aiService->beginJob($message, $context);
+        $state['document_ids'] = array_column($documents,'id');
+        try { $job = $jobs->enqueue($user, session_id(), $requestId, $message, $state); }
+        catch (\RuntimeException $e) { return response()->json(['success'=>false,'error'=>$e->getMessage()],409); }
         return response()->json(['success' => true, 'job' => $jobs->summary($job)], 202);
     }
 
@@ -117,6 +135,7 @@ class ApiController extends Controller
     {
         $this->initServices();
         $this->checkpointService->setJobSession($job->session_id);
+        $this->jobDocumentIds = $job->state['document_ids'] ?? [];
         return (new JobService())->advance($job, $this->aiService,
             fn($name, $args) => $this->executeAction(['name' => $name, 'arguments' => $args]));
     }
@@ -143,6 +162,52 @@ class ApiController extends Controller
         } catch (\RuntimeException $e) {
             return response()->json(['success' => false, 'error' => $e->getMessage()], 409);
         }
+    }
+
+    public function listDocuments(): JsonResponse
+    {
+        return response()->json(['success'=>true,'documents'=>(new DocumentService())->listing((int)$_SESSION['mgrInternalKey'])]);
+    }
+
+    public function uploadDocument(Request $request): JsonResponse
+    {
+        $file=$request->file('file');
+        if (!$file instanceof \Illuminate\Http\UploadedFile || !$file->isValid()) {
+            return response()->json(['success'=>false,'error'=>'Файл не принят PHP. Проверьте upload_max_filesize и post_max_size на хостинге.'],422);
+        }
+        try {
+            $name=$file->getClientOriginalName();
+            $text=(new DocumentExtractor())->extract($file->getPathname(),$name);
+            $document=(new DocumentService())->store((int)$_SESSION['mgrInternalKey'],$name,$text,'upload',(int)$file->getSize());
+            return response()->json(['success'=>true,'document'=>$document],201);
+        } catch (\RuntimeException $e) { return response()->json(['success'=>false,'error'=>$e->getMessage()],422); }
+    }
+
+    protected function googleDocument(string $url): array
+    {
+        $imported=(new GoogleDocumentImporter())->import($url);
+        return (new DocumentService())->store((int)$_SESSION['mgrInternalKey'],$imported['name'],$imported['text'],'google_docs',strlen($imported['text']));
+    }
+
+    public function importDocument(Request $request): JsonResponse
+    {
+        $url=$request->input('url','');
+        if (!is_string($url) || strlen($url)>2000) return response()->json(['success'=>false,'error'=>'Неверная ссылка.'],422);
+        try { return response()->json(['success'=>true,'document'=>$this->googleDocument($url)],201); }
+        catch (\RuntimeException $e) { return response()->json(['success'=>false,'error'=>$e->getMessage()],422); }
+    }
+
+    private function importGoogleForJob(string $url): array
+    {
+        if (count($this->jobDocumentIds)>=8) throw new \RuntimeException('В задании уже 8 документов.');
+        $document=$this->googleDocument($url);
+        return ['success'=>true,'document_id'=>$document['id'],'data'=>$document,'message'=>'Document imported. Use read_document to read it.'];
+    }
+
+    public function deleteDocument(string $id): JsonResponse
+    {
+        try { (new DocumentService())->delete((int)$_SESSION['mgrInternalKey'],$id); return response()->json(['success'=>true]); }
+        catch (\RuntimeException $e) { return response()->json(['success'=>false,'error'=>$e->getMessage()],409); }
     }
 
     /**
@@ -182,6 +247,10 @@ class ApiController extends Controller
         }
         try {
             $result = match ($name) {
+                'list_documents' => ['success'=>true,'data'=>(new DocumentService())->attached((int)$_SESSION['mgrInternalKey'],$this->jobDocumentIds)],
+                'read_document' => ['success'=>true,'data'=>(new DocumentService())->read((int)$_SESSION['mgrInternalKey'],$this->jobDocumentIds,(string)($args['document_id']??''),(int)($args['offset']??0),(int)($args['limit']??6000))],
+                'search_document' => ['success'=>true,'data'=>(new DocumentService())->search((int)$_SESSION['mgrInternalKey'],$this->jobDocumentIds,(string)($args['document_id']??''),(string)($args['query']??''))],
+                'import_google_document' => $this->importGoogleForJob((string)($args['url']??'')),
                 'search_resources' => [
                     'action' => $name,
                     'success' => true,

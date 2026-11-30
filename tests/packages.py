@@ -4,7 +4,9 @@ import hashlib,json,subprocess,tempfile,zipfile
 from pathlib import Path
 root=Path(__file__).resolve().parents[1]
 subprocess.run(['python3',str(root/'scripts/build-packages.py')],check=True)
-for archive in sorted((root/'dist').glob('*.zip')):
+for line in (root/'dist/SHA256SUMS').read_text().splitlines():
+ sha,name=line.split(maxsplit=1); archive=root/'dist'/name
+ assert hashlib.sha256(archive.read_bytes()).hexdigest()==sha
  with zipfile.ZipFile(archive) as z:
   assert z.testzip() is None
   names=z.namelist(); top=names[0].split('/')[0]
