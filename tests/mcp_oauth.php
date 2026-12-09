@@ -113,3 +113,48 @@ DB::table('system_settings')->where('setting_name', 'mcp_allowed_scopes')->updat
 check(!WebConfig::get()['enabled'], 'invalid HTTP scope policy fails closed');
 DB::table('system_settings')->where('setting_name', 'mcp_http_enabled')->update(['setting_value' => '0']);
 DB::table('system_settings')->where('setting_name', 'mcp_allowed_scopes')->update(['setting_value' => '["read"]']);
+
+check(WebConfig::suggestedUrl('https://example.test/cms/') === 'https://example.test/cms/evolution-mcp', 'setup proposes the correct subdirectory without enabling the server');
+check(WebConfig::suggestedUrl('https://user@example.test/') === '' && !WebConfig::validUrl('https://example.test/../evolution-mcp'), 'setup rejects ambiguous or credential-bearing public URLs');
+check(WebConfig::parseRoots(' 3, 5,3 ') === [3,5] && WebConfig::parseRoots(' ') === [], 'only a blank section field means unrestricted sections');
+foreach (['0', '3,', '3,,5', '-1', null, ['3']] as $invalid) {
+    check(oauthFails(fn () => WebConfig::parseRoots($invalid), 'invalid_request'), 'invalid section input fails closed');
+}
+check(!WebConfig::validScopes([['read']]) && !WebConfig::validScopes(['restore']), 'malformed scope choices cannot enable the server');
+WebConfig::save('https://example.test/evolution-mcp', ['read'], []);
+check(WebConfig::get()['enabled'] && WebConfig::get()['scopes'] === ['read'], 'admin can enable read-only access with an existing account');
+check(oauthFails(fn () => WebConfig::save('https://example.test/evolution-mcp', ['read'], [2147483647]), 'invalid_request'), 'missing section is rejected before changing settings');
+(new EvolutionCMS\Mcp\Installer())->install();
+check(WebConfig::get()['enabled'] && WebConfig::get()['url'] === 'https://example.test/evolution-mcp', 'reinstall keeps the administrator-approved address and enabled policy');
+WebConfig::disable();
+check(!WebConfig::get()['enabled'] && !DB::table('mcp_oauth_grants')->whereNull('revoked_at')->exists(), 'disabling HTTPS also revokes every existing grant');
+DB::table('system_settings')->where('setting_name', 'mcp_http_enabled')->update(['setting_value'=>'1']);
+DB::table('system_settings')->where('setting_name', 'mcp_roots')->update(['setting_value'=>'{}']);
+check(!WebConfig::get()['enabled'], 'a malformed stored roots object cannot open unrestricted access');
+
+$oldManagerSession = $_SESSION;
+$oldPost = $_POST;
+$oldMethod = $_SERVER['REQUEST_METHOD'] ?? null;
+function mcpSetupScreen(): string
+{
+    ob_start();
+    require __DIR__.'/../packages/evolution-mcp/assets/settings.php';
+    return ob_get_clean();
+}
+$_SESSION = ['mgrValidated'=>true, 'mgrInternalKey'=>1];
+$_SERVER['REQUEST_METHOD'] = 'POST';
+$_POST = ['mcp_action'=>'save','public_url'=>'https://example.test/subdir/evolution-mcp','roots'=>'','scopes'=>['read']];
+check(str_contains(mcpSetupScreen(), 'Обновите страницу') && !WebConfig::get()['enabled'], 'wizard refuses changes without its session token');
+$_POST['_mcp_token'] = WebConfig::csrf();
+DB::table('user_attributes')->where('internalKey', 1)->update(['role'=>2]);
+check(str_contains(mcpSetupScreen(), 'как администратор') && !WebConfig::get()['enabled'], 'wizard checks the active database role before accepting settings');
+DB::table('user_attributes')->where('internalKey', 1)->update(['role'=>1]);
+check(str_contains(mcpSetupScreen(), 'Скопировать URL') && WebConfig::get()['enabled'], 'administrator activates a subdirectory endpoint using the manager form');
+WebConfig::disable();
+$_SESSION = $oldManagerSession;
+$_POST = $oldPost;
+if ($oldMethod === null) {
+    unset($_SERVER['REQUEST_METHOD']);
+} else {
+    $_SERVER['REQUEST_METHOD'] = $oldMethod;
+}

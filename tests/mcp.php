@@ -135,3 +135,30 @@ $orphanRead=mcpData(mcpCall($mcp,'evo_get_resource',['id'=>$id]));
 $orphanSaved=mcpData(mcpCall($mcp,'evo_update_resource',['id'=>$id,'expected_version'=>$orphanRead['version'],'operation_id'=>'capture-orphan-tv-123','fields'=>(object)['pagetitle'=>'Orphan TV fixture']]));
 $orphanRestore=mcpCall($mcp,'evo_restore_version',['id'=>$id,'expected_version'=>$orphanSaved['resource']['version'],'operation_id'=>'refuse-orphan-tv-1234','version_id'=>$orphanSaved['change_id']]);
 check(($orphanRestore['result']['structuredContent']['error']['code']??'')==='missing_tv','MCP cannot restore an orphan TV even when its captured name was null');
+
+$protectedId = (int)$id;
+$rev = mcpData(mcpCall($mcp, 'evo_get_resource', ['id' => $protectedId]))['version'];
+$change = ['id' => $protectedId, 'expected_version' => $rev, 'operation_id' => 'system-page-check-0001', 'dry_run' => true];
+foreach (['site_start', 'error_page', 'unauthorized_page', 'site_unavailable_page'] as $setting) {
+    evo()->settings[$setting] = $protectedId;
+    check(mcpCall($mcp, 'evo_trash_resource', $change)['result']['structuredContent']['error']['code'] === 'protected_resource', "MCP protects the $setting resource from trash");
+    unset(evo()->settings[$setting]);
+}
+evo()->settings['site_start'] = $protectedId;
+check(mcpCall($mcp, 'evo_unpublish_resource', $change)['result']['structuredContent']['error']['code'] === 'protected_resource', 'MCP keeps the configured homepage published');
+unset(evo()->settings['site_start']);
+$binding = $change + ['tv_values' => (object)['price' => '@INHERIT']];
+check(mcpCall($mcp, 'evo_update_resource', $binding)['result']['structuredContent']['error']['code'] === 'invalid_tv', 'write validation accepts literal TV values only');
+
+$dynamicText = $change + ['fields' => (object)['content' => '[[ExampleSnippet]]']];
+check(mcpCall($mcp, 'evo_update_resource', $dynamicText)['result']['structuredContent']['error']['code'] === 'active_content', 'content edits cannot introduce dynamic Evolution tags');
+$ordinaryHtml = $change + ['fields' => (object)['content' => '<p><a href="[~1~]">Главная</a></p>']];
+check(mcpData(mcpCall($mcp, 'evo_update_resource', $ordinaryHtml))['applied'] === false, 'literal article HTML with a resource link is accepted');
+
+// Permissions apply to a saved revision even after its page has been published.
+$publishedForHistory = mcpData(mcpCall($mcp, 'evo_publish_resource', ['id'=>$id, 'expected_version'=>$rev, 'operation_id'=>'publish-for-history-test']));
+DB::table('user_attributes')->where('internalKey', 1)->update(['role' => 2]);
+DB::table('user_roles')->where('id', 2)->update(['view_unpublished' => 0]);
+$history = mcpCall($nonadmin, 'evo_get_version', ['id'=>$id, 'version_id'=>$publishedForHistory['change_id'], 'side'=>'before']);
+check($history['result']['structuredContent']['error']['code'] === 'access_denied', 'reading a previous draft requires current permission to see drafts');
+DB::table('user_attributes')->where('internalKey', 1)->update(['role' => 1]);

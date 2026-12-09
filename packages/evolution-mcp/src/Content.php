@@ -206,6 +206,12 @@ final class Content
             throw new ToolError('not_found', 'Creation has no before snapshot; use trash to undo creation');
         }
         $snapshot = json_decode($raw, true, 512, JSON_THROW_ON_ERROR);
+        if (!(int)$snapshot['fields']['published']) {
+            $this->principal->permission('view_unpublished');
+        }
+        if ((int)$snapshot['fields']['deleted']) {
+            $this->principal->permission('delete_document');
+        }
         $this->checkRestoreTvs($snapshot);
         return $snapshot;
     }
@@ -221,22 +227,10 @@ final class Content
         return $result;
     }
 
-    private function transactionTables(): void
-    {
-        if (DB::connection()->getDriverName() !== 'mysql') {
-            return;
-        }
-        $tables = array_map(fn ($n) => DB::connection()->getTablePrefix().$n, ['site_content','site_content_closure','site_tmplvar_contentvalues','mcp_operations','mcp_changes','mcp_mutex']);
-        $rows = DB::select('SELECT ENGINE AS engine FROM information_schema.TABLES WHERE TABLE_SCHEMA = ? AND TABLE_NAME IN ('.implode(',', array_fill(0, count($tables), '?')).')', [DB::connection()->getDatabaseName(), ...$tables]);
-        if (count($rows) !== count($tables) || count(array_filter($rows, fn ($r) => strtolower($r->engine) !== 'innodb'))) {
-            throw new ToolError('storage_unsafe', 'MCP mutations require InnoDB for resource, tree, TV and journal tables');
-        }
-    }
-
     private function mutate(string $tool, array $args): array
     {
         $this->principal->permission('save_document');
-        $this->transactionTables();
+        Storage::transactional(['site_content','site_content_closure','site_tmplvar_contentvalues','document_groups','mcp_operations','mcp_changes','mcp_mutex']);
         $canonical = $args;
         $this->sortKeys($canonical);
         $hash = hash('sha256', $tool.json_encode($canonical, JSON_THROW_ON_ERROR));
@@ -296,6 +290,11 @@ final class Content
                 }
                 if ($tool === 'evo_trash_resource') {
                     $this->principal->permission('delete_document');
+                    foreach (['site_start','site_unavailable_page','error_page','unauthorized_page'] as $setting) {
+                        if ($id === (int)evo()->getConfig($setting, 0)) {
+                            throw new ToolError('protected_resource', 'Evolution uses this system page. Change the site setting before moving it to trash.');
+                        }
+                    }
                     if (DB::table('site_content')->where('parent', $id)->exists()) {
                         throw new ToolError('has_children', 'Move child resources first; recursive deletion is not supported');
                     }
@@ -327,13 +326,29 @@ final class Content
                     $this->checkRestoreTvs($before);
                     $replaceTvs = $target['tvs'];
                 }
+                foreach (self::FIELDS as $field) {
+                    $value = $fields[$field] ?? null;
+                    if (is_string($value) && $value !== ($before['fields'][$field] ?? null)) {
+                        $this->checkContentTags($value);
+                    }
+                }
                 $this->validateFields($id, $fields);
+                if ($id && $id === (int)evo()->getConfig('site_start', 0)
+                    && (!(int)$fields['published'] || (int)$fields['pub_date'] > time() || (int)$fields['unpub_date'] !== 0)) {
+                    throw new ToolError('protected_resource', 'The Evolution start page must remain published.');
+                }
                 foreach ($tvValues as $name => $value) {
+                    $this->checkTvValue($value);
                     $this->findTv((int)$fields['template'], $name);
                 }
                 if ($replaceTvs !== null) {
+                    $oldValues = array_column($before['tvs'], 'value', 'id');
                     foreach ($replaceTvs as $tv) {
-                        if (DB::table('site_tmplvars')->where('id', $tv['id'])->value('name') === null || DB::table('site_tmplvars')->where('id', $tv['id'])->value('name') !== $tv['name']) {
+                        if (($oldValues[$tv['id']] ?? null) !== $tv['value']) {
+                            $this->checkTvValue($tv['value']);
+                        }
+                        $currentName = DB::table('site_tmplvars')->where('id', $tv['id'])->value('name');
+                        if ($currentName === null || $currentName !== $tv['name']) {
                             throw new ToolError('missing_tv', 'A TV from this version no longer exists');
                         }
                     }
@@ -434,6 +449,25 @@ final class Content
             if (!evo()->getConfig('allow_duplicate_alias', 0) && $q->exists()) {
                 throw new ToolError('alias_conflict', 'Alias is already used by another resource');
             }
+        }
+    }
+
+    private function checkContentTags(string $value): void
+    {
+        // Content goes through the Evolution parser on a later request.
+        foreach (['[[', '[!', '[(', '[*', '[+', '{{', '<?', '<@'] as $opening) {
+            if (str_contains($value, $opening)) {
+                throw new ToolError('active_content', 'Edit dynamic Evolution markup in the manager. MCP accepts text, HTML and resource links.');
+            }
+        }
+    }
+
+    private function checkTvValue(string $value): void
+    {
+        $this->checkContentTags($value);
+        // Evolution interprets these prefixes on a subsequent render or manager edit.
+        if (preg_match('/^@(?:@?EVAL|SELECT|FILE|DIRECTORY|DOCUMENT|CHUNK|INHERIT)/i', ltrim($value))) {
+            throw new ToolError('invalid_tv', 'MCP accepts literal TV values. Configure Evolution bindings in the manager.');
         }
     }
 

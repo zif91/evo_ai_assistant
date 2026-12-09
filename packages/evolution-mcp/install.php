@@ -17,7 +17,7 @@ require __DIR__.'/bootstrap.php';
 try {
     evo();
     (new EvolutionCMS\Mcp\Installer())->install();
-    echo "Evolution MCP installed. Start server.php with an explicit --user and scopes.\n";
+    echo "Evolution MCP installed. Open Modules > Evolution MCP Settings to connect a client.\n";
 } catch (Throwable $e) {
     fwrite(STDERR, "MCP installation failed. Check database permissions.\n");
     exit(1);

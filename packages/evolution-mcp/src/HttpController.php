@@ -109,7 +109,7 @@ final class HttpController
             $user = WebConfig::manager();
             $escape = [WebConfig::class,'escape'];
             if (!$user) {
-                $manager = substr($c['url'], 0, -strlen('evolution-mcp')).'manager/';
+                $manager = substr($c['url'], 0, -strlen('evolution-mcp')).(defined('MGR_DIR') ? MGR_DIR : 'manager').'/';
                 return $this->html('<h1>Войдите в Evolution</h1><p>Для подключения подтвердите доступ своей учётной записью менеджера.</p><p><a href="'.$escape($manager).'" target="_blank" rel="noopener noreferrer">Открыть менеджер в новой вкладке</a></p><p>После входа вернитесь сюда и обновите страницу.</p>');
             }
             if ($request->isMethod('post')) {
@@ -119,21 +119,15 @@ final class HttpController
                 if ($request->input('decision') === 'deny') {
                     return $this->html('', 302, ['Location' => $oauth->callback($auth, ['error' => 'access_denied'])]);
                 }
+                if ($request->input('decision') !== 'allow') {
+                    throw new ToolError('invalid_request', 'Confirm the selected permissions.');
+                }
                 $scopes = $request->input('granted_scopes', []);
                 if (!is_array($scopes)) {
                     throw new ToolError('invalid_scope', 'Invalid granted scopes');
                 }
-                $rootsText = $request->input('roots', '');
-                if (!is_string($rootsText) || strlen($rootsText) > 500) {
-                    throw new ToolError('invalid_request', 'Invalid roots');
-                }
-                $roots = [];
-                foreach (array_filter(array_map('trim', explode(',', $rootsText))) as $root) {
-                    if (!ctype_digit($root) || (int)$root < 1) {
-                        throw new ToolError('invalid_request', 'Root IDs must be positive integers');
-                    }$roots[] = (int)$root;
-                }
-                return $this->html('', 302, ['Location' => $oauth->authorize($auth, $user, $scopes, array_values(array_unique($roots)))]);
+                $roots = WebConfig::parseRoots($request->input('roots', ''));
+                return $this->html('', 302, ['Location' => $oauth->authorize($auth, $user, $scopes, $roots)]);
             }
             $body = '<h1>Доступ к сайту через MCP</h1><p>Приложение <strong>'.$escape($auth['client']->name).'</strong> запрашивает доступ к Evolution.</p><p>Адрес возврата: '.$escape(parse_url($auth['query']['redirect_uri'], PHP_URL_HOST)).'. Название приложения указано его разработчиком.</p><form method="post"><input type="hidden" name="_mcp_token" value="'.$escape(WebConfig::csrf()).'">';
             foreach (['client_id','redirect_uri','response_type','code_challenge','code_challenge_method','resource','scope','state'] as $name) {

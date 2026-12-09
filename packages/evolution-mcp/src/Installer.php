@@ -2,6 +2,7 @@
 
 namespace EvolutionCMS\Mcp;
 
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Database\Schema\Blueprint;
 
@@ -41,9 +42,10 @@ final class Installer
                 $t->unsignedInteger('id')->primary();
             });
         }
-        \Illuminate\Support\Facades\DB::table('mcp_mutex')->insertOrIgnore(['id' => 1]);
+        DB::table('mcp_mutex')->insertOrIgnore(['id' => 1]);
         $this->network();
         evo()->clearCache('full');
+        DB::table('system_settings')->updateOrInsert(['setting_name' => 'mcp_installed_version'], ['setting_value' => Protocol::VERSION]);
     }
     private function network(): void
     {
@@ -110,20 +112,34 @@ final class Installer
                 $t->unsignedInteger('hits');
             });
         }
-        $db = \Illuminate\Support\Facades\DB::class;
         foreach (['mcp_http_enabled' => '0','mcp_public_url' => '','mcp_allowed_scopes' => '["read"]','mcp_roots' => '[]'] as $key => $value) {
-            if (!$db::table('system_settings')->where('setting_name', $key)->exists()) {
-                $db::table('system_settings')->insert(['setting_name' => $key,'setting_value' => $value]);
+            if (!DB::table('system_settings')->where('setting_name', $key)->exists()) {
+                DB::table('system_settings')->insert(['setting_name' => $key,'setting_value' => $value]);
             }
         }
-        $file = __DIR__.'/../assets/settings.php';
-        $db::table('site_modules')->updateOrInsert(['name' => 'Evolution MCP Settings'], ['description' => 'Configure HTTPS/OAuth access and revoke grants','modulecode' => 'require '.var_export(realpath($file), true).';','disabled' => 0]);
+        DB::table('site_modules')->updateOrInsert(['name' => 'Evolution MCP Settings'], ['description' => 'Configure HTTPS/OAuth access and revoke grants','modulecode' => "require EVO_CORE_PATH . 'custom/packages/evolution-mcp/assets/settings.php';",'disabled' => 0]);
         $providers = EVO_CORE_PATH.'custom/config/app/providers';
         if (!is_dir($providers) && !mkdir($providers, 0755, true) && !is_dir($providers)) {
             throw new \RuntimeException('Cannot register MCP provider');
         }
-        if (file_put_contents($providers.'/McpServiceProvider.php', "<?php\nrequire_once dirname(__DIR__, 3) . '/packages/evolution-mcp/bootstrap.php';\nreturn \\EvolutionCMS\\Mcp\\McpServiceProvider::class;\n", LOCK_EX) === false) {
-            throw new \RuntimeException('Cannot register MCP provider');
+        $loader = $providers.'/McpServiceProvider.php';
+        $code = "<?php\nrequire_once dirname(__DIR__, 3) . '/packages/evolution-mcp/bootstrap.php';\nreturn \\EvolutionCMS\\Mcp\\McpServiceProvider::class;\n";
+        if (is_file($loader)) {
+            if (file_get_contents($loader) !== $code) {
+                throw new \RuntimeException('Provider filename already in use');
+            }
+            return;
+        }
+        $temp = tempnam($providers, 'mcp-');
+        try {
+            if ($temp === false || realpath(dirname($temp)) !== realpath($providers)
+                || file_put_contents($temp, $code) !== strlen($code) || !chmod($temp, 0644) || !rename($temp, $loader)) {
+                throw new \RuntimeException('Cannot register MCP provider');
+            }
+        } finally {
+            if ($temp !== false && is_file($temp)) {
+                unlink($temp);
+            }
         }
     }
 

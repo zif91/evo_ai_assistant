@@ -9,7 +9,7 @@ SPECS = [
      ['LICENSE','bootstrap.php','install.php','worker.php','composer.json','README.md','CHANGELOG.md','src','assets','config','lang','migrations','public','views','docs']),
     ('resource-versions', '1.0.0', ROOT/'packages/resource-versions', 'Resource Versions', r'EvolutionCMS\ResourceVersions\Installer',
      ['LICENSE','bootstrap.php','install.php','composer.json','README.md','src','assets','views']),
-    ('evolution-mcp', '1.0.0', ROOT/'packages/evolution-mcp', 'Evolution MCP', r'EvolutionCMS\Mcp\Installer',
+    ('evolution-mcp', '1.1.0', ROOT/'packages/evolution-mcp', 'Evolution MCP', r'EvolutionCMS\Mcp\Installer',
      ['LICENSE','bootstrap.php','install.php','server.php','composer.json','README.md','src','docs','assets']),
 ]
 
@@ -41,6 +41,21 @@ $packageTitle = '{title} {version}';
 $installerClass = '{installer.replace(chr(92), chr(92)*2)}';
 require MODX_BASE_PATH . 'core/custom/packages/{name}/setup-module.php';
 '''
+        if name == 'evolution-mcp':
+            # Old Installer descriptors keep working after a ZIP upgrade.
+            files[f'{base}/setup-module.php'] = b"<?php\nrequire __DIR__ . '/assets/settings.php';\n"
+            descriptor = f"""<?php
+/**
+ * Evolution MCP Settings
+ *
+ * Connect a client to Evolution via HTTPS
+ *
+ * @category module
+ * @version {version}
+ * @internal @modx_category EVO Packages
+ */
+require EVO_CORE_PATH . 'custom/packages/evolution-mcp/assets/settings.php';
+"""
         files[f'{top}/install/assets/modules/{name}-installer.tpl']=descriptor.encode()
         instruction=f'''# {title} {version}
 
@@ -58,6 +73,17 @@ php core/custom/packages/{name}/install.php
 Composer и Git не требуются. Подробнее:
 core/custom/packages/{name}/README.md
 '''
+        if name == 'evolution-mcp':
+            instruction = """# Evolution MCP
+
+Сделайте резервную копию сайта и БД. В менеджере откройте Модули → Extras,
+загрузите ZIP и установите модуль Evolution MCP Settings. Откройте его,
+проверьте предложенный адрес и нажмите «Включить MCP». Скопируйте URL
+в свой MCP-клиент, выберите OAuth и подтвердите доступ под обычным логином
+Evolution. Права редактирования включаются отдельно в «Права и разделы сайта».
+
+Подробнее: core/custom/packages/evolution-mcp/README.md
+"""
         files[f'{top}/install/INSTALL_RU.md']=instruction.encode()
         manifest={'name':name,'version':version,'evolution':'CE 3.1.31','php':'8.1–8.4',
                   'files':{k.removeprefix(top+'/'):hashlib.sha256(v).hexdigest() for k,v in sorted(files.items())}}

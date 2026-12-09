@@ -183,5 +183,4 @@ EVO_SOURCE=/tmp/evolution composer test
 Отдельный пакет **[Evolution MCP](packages/evolution-mcp/README.md)** позволяет
 Codex, Claude и ChatGPT управлять ресурсами Evolution: читать, создавать,
 редактировать, публиковать, работать с TV, корзиной и версиями изменений.
-Подключения: STDIO/SSH и HTTPS с OAuth + PKCE. Установка независима от AI Assistant;
-ключ модели и cron для MCP не требуются. HTTPS включается администратором отдельно.
+На shared-хостинге загрузите [ZIP MCP](https://github.com/zif91/evo_ai_assistant/releases/download/evolution-mcp-1.1.0/evolution-mcp-1.1.0.zip) через Extras и откройте **Evolution MCP Settings → Включить MCP**. Подключение по HTTPS использует ваш обычный вход в Evolution. Доступен также STDIO для серверов с SSH.
