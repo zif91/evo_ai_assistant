@@ -313,6 +313,8 @@ check(!$jobs::workerStatus(99)['available'], 'one administrator heartbeat cannot
 require __DIR__ . '/opencode_go.php';
 require __DIR__ . '/resource_versions.php';
 require __DIR__ . '/documents.php';
+require __DIR__ . '/mcp.php';
+require __DIR__ . '/mcp_oauth.php';
 echo "OK: $checks checks, PHP " . PHP_VERSION . "\n";
 // Remove only the isolated test directory.
 $app['files']->deleteDirectory($testRoot);

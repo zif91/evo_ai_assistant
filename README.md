@@ -177,3 +177,11 @@ EVO_SOURCE=/tmp/evolution composer test
 [CI](https://github.com/zif91/evo_ai_assistant/actions/workflows/compatibility.yml)
 проверяет PHP 8.1–8.4. [Протокол установки на действующую CMS](docs/installation-verification.md)
 содержит результаты проверки менеджера, MySQL, бесплатной модели и отката.
+
+## MCP для внешних AI-клиентов
+
+Отдельный пакет **[Evolution MCP](packages/evolution-mcp/README.md)** позволяет
+Codex, Claude и ChatGPT управлять ресурсами Evolution: читать, создавать,
+редактировать, публиковать, работать с TV, корзиной и версиями изменений.
+Подключения: STDIO/SSH и HTTPS с OAuth + PKCE. Установка независима от AI Assistant;
+ключ модели и cron для MCP не требуются. HTTPS включается администратором отдельно.

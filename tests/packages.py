@@ -19,6 +19,6 @@ for line in (root/'dist/SHA256SUMS').read_text().splitlines():
   descriptor=z.read(top+'/install/assets/modules/'+manifest['name']+'-installer.tpl').decode()
   assert '@category module' in descriptor and 'setup-module.php' in descriptor
   prefix=top+'/core/custom/packages/'+manifest['name']+'/'
-  for f in ['bootstrap.php','install.php','setup-module.php','README.md','src/Installer.php' if manifest['name']=='resource-versions' else 'src/Services/Installer.php']:
+  for f in ['bootstrap.php','install.php','setup-module.php','README.md','src/Installer.php' if manifest['name']!='ai-assistant' else 'src/Services/Installer.php']:
    assert prefix+f in names
  print('PASS installable ZIP, manifest and clean payload:',archive.name)
