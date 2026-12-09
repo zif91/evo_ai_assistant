@@ -42,7 +42,7 @@ jobs:
         env:
           EVO_SOURCE: /tmp/evolution
         run: |
-          python -m pip install 'mcp==1.17.0' 'jsonschema==4.25.1'
+          python -m pip install -r tests/mcp-requirements.txt
           python tests/mcp_protocol.py
       - uses: actions/setup-node@v4
         with:
