@@ -140,16 +140,24 @@ final class HttpController
                 $body .= '<label><input type="checkbox" name="granted_scopes[]" value="'.$scope.'" '.($scope === 'read' ? 'checked' : '').'> '.$escape($labels[$scope]).'</label>';
             }
             $body .= '<p>Выдавайте только нужные права. Правка опубликованной страницы меняет её живое содержимое. Подтверждение отдельных действий настраивается в MCP-клиенте.</p><label>Корневые страницы (ID через запятую)<input name="roots" value="'.$escape(implode(',', $c['roots'])).'"></label><p>Пустое поле — разделы, разрешённые администратором сайта, и обычные права вашей роли.</p><button name="decision" value="allow">Разрешить выбранное</button> <button name="decision" value="deny" class="secondary">Отказать</button></form>';
-            return $this->html($body);
+            // Chromium also checks form-action on the redirect after the consent POST.
+            // Use only the origin of the callback already matched to the registered client.
+            $callback = parse_url($auth['query']['redirect_uri']);
+            if (!preg_match('/^[a-zA-Z0-9.\-:\[\]]+$/D', $callback['host'])) {
+                throw new ToolError('invalid_request', 'Invalid callback host');
+            }
+            $origin = $callback['scheme'].'://'.$callback['host'].(isset($callback['port']) ? ':'.$callback['port'] : '');
+            return $this->html($body, 200, [], $origin);
         } catch (ToolError $e) {
             return $this->html('<h1>Подключение не выполнено</h1><p>'.WebConfig::escape($e->getMessage()).'</p>', 400);
         }
     }
 
-    private function html(string $body, int $status = 200, array $headers = []): \Illuminate\Http\Response
+    private function html(string $body, int $status = 200, array $headers = [], string $callbackOrigin = ''): \Illuminate\Http\Response
     {
         $html = '<!doctype html><html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Evolution MCP</title><style>body{font:15px/1.6 system-ui;background:#f6f7f9;color:#252b38;padding:32px 16px}main{max-width:640px;margin:auto;background:white;padding:28px;border:1px solid #e2e5ec;border-radius:12px}h1{font-size:24px}label{display:block;margin:14px 0}input:not([type=checkbox]){display:block;padding:8px;width:95%;border:1px solid #ccd1da;border-radius:6px}button{padding:10px 14px;border:0;border-radius:7px;background:#7137d5;color:#fff;cursor:pointer}.secondary{background:#e8eaf0;color:#252b38}p{overflow-wrap:anywhere}</style></head><body><main>'.$body.'</main></body></html>';
-        return response($html, $status)->withHeaders($headers + ['Content-Type' => 'text/html; charset=utf-8','Cache-Control' => 'no-store','Referrer-Policy' => 'no-referrer','X-Frame-Options' => 'DENY','X-Content-Type-Options' => 'nosniff','Content-Security-Policy' => "default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'"]);
+        $formAction = trim("'self' ".$callbackOrigin);
+        return response($html, $status)->withHeaders($headers + ['Content-Type' => 'text/html; charset=utf-8','Cache-Control' => 'no-store','Referrer-Policy' => 'no-referrer','X-Frame-Options' => 'DENY','X-Content-Type-Options' => 'nosniff','Content-Security-Policy' => "default-src 'none'; style-src 'unsafe-inline'; form-action $formAction; base-uri 'none'; frame-ancestors 'none'"]);
     }
 
     public function mcp(Request $request): \Illuminate\Http\Response|\Illuminate\Http\JsonResponse

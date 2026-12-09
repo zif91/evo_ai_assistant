@@ -65,6 +65,16 @@ foreach (['mcp_http_enabled' => '1','mcp_public_url' => 'https://example.test/ev
     DB::table('system_settings')->where('setting_name', $key)->update(['setting_value' => $value]);
 }
 $web = new HttpController();
+$managerSession = $_SESSION;
+$_SESSION['mgrValidated'] = true;
+$_SESSION['mgrInternalKey'] = 1;
+$consentPage = $web->authorize(\Illuminate\Http\Request::create('/evolution-mcp/oauth/authorize', 'GET', $query));
+$policy = $consentPage->headers->get('Content-Security-Policy');
+check($consentPage->getStatusCode() === 200 && str_contains($policy, "form-action 'self' https://client.example;"), 'consent allows the registered callback origin after the POST redirect');
+$invalidQuery = array_replace($query, ['redirect_uri' => 'https://other.example/callback']);
+$refused = $web->authorize(\Illuminate\Http\Request::create('/evolution-mcp/oauth/authorize', 'GET', $invalidQuery));
+check($refused->getStatusCode() === 400 && str_contains($refused->headers->get('Content-Security-Policy'), "form-action 'self';"), 'an unregistered callback cannot expand the form policy');
+$_SESSION = $managerSession;
 check($web->resourceMetadata()->getData(true)['resource'] === $config['resource'], 'HTTP publishes the exact configured resource metadata');
 check($web->authorizationMetadata()->getData(true)['code_challenge_methods_supported'] === ['S256'], 'HTTP publishes discoverable PKCE S256 metadata');
 $newUrl = $oauth->authorize($authorization, 1, ['read'], []);

@@ -9,7 +9,7 @@ SPECS = [
      ['LICENSE','bootstrap.php','install.php','worker.php','composer.json','README.md','CHANGELOG.md','src','assets','config','lang','migrations','public','views','docs']),
     ('resource-versions', '1.0.0', ROOT/'packages/resource-versions', 'Resource Versions', r'EvolutionCMS\ResourceVersions\Installer',
      ['LICENSE','bootstrap.php','install.php','composer.json','README.md','src','assets','views']),
-    ('evolution-mcp', '1.1.0', ROOT/'packages/evolution-mcp', 'Evolution MCP', r'EvolutionCMS\Mcp\Installer',
+    ('evolution-mcp', '1.1.1', ROOT/'packages/evolution-mcp', 'Evolution MCP', r'EvolutionCMS\Mcp\Installer',
      ['LICENSE','bootstrap.php','install.php','server.php','composer.json','README.md','src','docs','assets']),
 ]
 

@@ -5,7 +5,7 @@ namespace EvolutionCMS\Mcp;
 /** Dual-era MCP: per-request modern metadata and legacy initialization. */
 final class Protocol
 {
-    public const VERSION = '1.1.0';
+    public const VERSION = '1.1.1';
     public const VERSIONS = ['2026-07-28','2025-11-25','2025-06-18'];
     public const MAX_MESSAGE = 2097152;
     private string $phase = 'new';

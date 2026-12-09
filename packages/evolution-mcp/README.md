@@ -2,7 +2,7 @@
 
 Подключает ChatGPT, Codex и другие MCP-клиенты к контенту Evolution CMS. Ассистент может найти страницу, подготовить черновик, изменить поля и TV, опубликовать материал и откатить своё изменение.
 
-[Скачать ZIP для Evolution CE 3.1.31 · PHP 8.1–8.4](https://github.com/zif91/evo_ai_assistant/releases/download/evolution-mcp-1.1.0/evolution-mcp-1.1.0.zip)
+[Скачать ZIP для Evolution CE 3.1.31 · PHP 8.1–8.4](https://github.com/zif91/evo_ai_assistant/releases/download/evolution-mcp-1.1.1/evolution-mcp-1.1.1.zip)
 
 ## Установка на обычный хостинг
 
