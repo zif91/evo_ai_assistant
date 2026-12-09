@@ -130,3 +130,8 @@ check(mcpCall($mcp, 'evo_get_version', ['id' => $id,'version_id' => $withHidden[
 $hiddenPatch = ['id' => $id,'expected_version' => $editorRead['version'],'operation_id' => 'deny-hidden-tv-123','tv_values' => (object)['mcp_hidden_tv' => 'attempt']];
 check(mcpCall($mcp, 'evo_update_resource', $hiddenPatch)['result']['structuredContent']['error']['code'] === 'invalid_tv', 'MCP cannot write a restricted template-bound TV');
 DB::table('user_attributes')->where('internalKey',1)->update(['role' => 1]);
+DB::table('site_tmplvars')->where('id',$hiddenTvId)->delete();
+$orphanRead=mcpData(mcpCall($mcp,'evo_get_resource',['id'=>$id]));
+$orphanSaved=mcpData(mcpCall($mcp,'evo_update_resource',['id'=>$id,'expected_version'=>$orphanRead['version'],'operation_id'=>'capture-orphan-tv-123','fields'=>(object)['pagetitle'=>'Orphan TV fixture']]));
+$orphanRestore=mcpCall($mcp,'evo_restore_version',['id'=>$id,'expected_version'=>$orphanSaved['resource']['version'],'operation_id'=>'refuse-orphan-tv-1234','version_id'=>$orphanSaved['change_id']]);
+check(($orphanRestore['result']['structuredContent']['error']['code']??'')==='missing_tv','MCP cannot restore an orphan TV even when its captured name was null');

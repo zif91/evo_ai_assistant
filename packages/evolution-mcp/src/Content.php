@@ -333,7 +333,7 @@ final class Content
                 }
                 if ($replaceTvs !== null) {
                     foreach ($replaceTvs as $tv) {
-                        if (DB::table('site_tmplvars')->where('id', $tv['id'])->value('name') !== $tv['name']) {
+                        if (DB::table('site_tmplvars')->where('id', $tv['id'])->value('name') === null || DB::table('site_tmplvars')->where('id', $tv['id'])->value('name') !== $tv['name']) {
                             throw new ToolError('missing_tv', 'A TV from this version no longer exists');
                         }
                     }
@@ -453,6 +453,9 @@ final class Content
             return;
         }
         foreach ($snapshot['tvs'] as $tv) {
+            if (!DB::table('site_tmplvars')->where('id', $tv['id'])->exists()) {
+                throw new ToolError('access_denied', 'Version contains a TV that no longer exists');
+            }
             $restricted = DB::table('site_tmplvar_access')->where('tmplvarid', $tv['id'])->exists();
             $allowed = DB::table('site_tmplvar_access')->where('tmplvarid', $tv['id'])->whereIn('documentgroup', $_SESSION['mgrDocgroups'])->exists();
             if ($restricted && !$allowed) {
